@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Biome World Generator · 10×10</title>
+  <style>
+    :root {
+      --cell-size: 46px; /* 可按需调整单元格像素尺寸 */
+      --gap: 2px;
+      --font: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Noto Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+    html, body {
+      height: 100%;
+      margin: 0;
+      font-family: var(--font);
+      background: #0b0d10;
+      color: #e6e8eb;
+    }
+    .app {
+      max-width: 960px;
+      margin: 24px auto;
+      padding: 20px;
+      border-radius: 16px;
+      background: #12151a;
+      box-shadow: 0 10px 30px rgba(0,0,0,.4);
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 12px;
+    }
+    h1 {
+      font-size: 18px;
+      margin: 0;
+      letter-spacing: .2px;
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr) auto;
+      gap: 12px;
+      align-items: end;
+      margin: 10px 0 16px;
+    }
+    .control {
+      background: #171b22;
+      border: 1px solid #222834;
+      padding: 12px;
+      border-radius: 12px;
+    }
+    .control label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      opacity: .9;
+      margin-bottom: 6px;
+    }
+    input[type="range"] {
+      width: 100%;
+    }
+    .btns {
+      display: flex;
+      gap: 8px;
+    }
+    button {
+      appearance: none;
+      -webkit-appearance: none;
+      border: 1px solid #2a3241;
+      background: #1c2230;
+      color: #e6e8eb;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 14px;
+      cursor: pointer;
+      transition: transform .04s ease, background .2s ease, border-color .2s ease;
+    }
+    button:hover { background: #222a3a; border-color: #3a465d; }
+    button:active { transform: translateY(1px); }
+
+    .panel {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 16px;
+      align-items: start;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(10, var(--cell-size));
+      grid-template-rows: repeat(10, var(--cell-size));
+      gap: var(--gap);
+      background: #0e1218;
+      padding: var(--gap);
+      border: 1px solid #1b222f;
+      border-radius: 12px;
+    }
+    .cell {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      font-size: 10px;
+      line-height: 1.15;
+      color: #0b0d10;
+      border-radius: 6px;
+      user-select: none;
+      position: relative;
+      box-shadow: inset 0 0 0 1px rgba(0,0,0,.1);
+    }
+    .legend {
+      background: #171b22;
+      border: 1px solid #222834;
+      border-radius: 12px;
+      padding: 12px;
+      min-width: 200px;
+    }
+    .legend h2 {
+      font-size: 13px;
+      margin: 0 0 8px;
+      opacity: .9;
+    }
+    .legend ul { list-style: none; padding: 0; margin: 0; }
+    .legend li { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 12px; }
+    .dot { width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(0,0,0,.2); }
+
+    .meta { margin-top: 10px; font-size: 12px; opacity: .8; }
+
+    @media (max-width: 720px) {
+      :root { --cell-size: 34px; }
+      .panel { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" role="application" aria-label="Biome World Generator">
+    <header>
+      <h1>Biome World Generator · 10×10</h1>
+      <div class="btns">
+        <button id="btn-reseed" title="重新生成随机世界">重新生成世界</button>
+        <button id="btn-reset" title="重置默认参数">重置参数</button>
+      </div>
+    </header>
+
+    <section class="controls" aria-label="参数控制">
+      <div class="control">
+        <label for="moisture">Moisture Spread <span id="moistureVal">0.30</span></label>
+        <input id="moisture" type="range" min="0" max="1" step="0.05" value="0.3" />
+      </div>
+      <div class="control">
+        <label for="temperature">Temperature Spread <span id="temperatureVal">0.30</span></label>
+        <input id="temperature" type="range" min="0" max="1" step="0.05" value="0.3" />
+      </div>
+      <div class="control">
+        <label for="stability">Climate Stability <span id="stabilityVal">0.50</span></label>
+        <input id="stability" type="range" min="0" max="1" step="0.05" value="0.5" />
+      </div>
+      <div class="control">
+        <label for="cellsize">Cell Size <span id="cellsizeVal">46px</span></label>
+        <input id="cellsize" type="range" min="26" max="64" step="2" value="46" />
+      </div>
+    </section>
+
+    <section class="panel">
+      <div>
+        <div id="grid" class="grid" aria-live="polite" aria-label="地图"></div>
+        <div class="meta" id="meta"></div>
+      </div>
+      <aside class="legend" aria-label="图例">
+        <h2>图例 / Legend</h2>
+        <ul id="legendList"></ul>
+      </aside>
+    </section>
+  </div>
+
+  <script>
+    // 生物群系与颜色
+    const BIOMES = {
+      Forest: "#2e8b57",      // green
+      Desert: "#f0e68c",      // khaki
+      Ocean: "#4169e1",       // royalblue
+      Mountain: "#808080",    // gray
+      Plains: "#90ee90",      // lightgreen
+    };
+
+    const WORLD_SIZE = 10;
+
+    // 默认参数
+    const DEFAULTS = {
+      moisture_spread: 0.3,   //水分传播
+      temperature_spread: 0.3,//温度传播
+      climate_stability: 0.5, //气候稳定
+      cell_size: 46,
+    };
+
+    let moisture_spread = DEFAULTS.moisture_spread;
+    let temperature_spread = DEFAULTS.temperature_spread;
+    let climate_stability = DEFAULTS.climate_stability;
+
+    // 工具函数
+    const randomChoice = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+    function computeProbabilities(world, x, y) {
+      // 基础概率 20%
+      const probs = {};
+      Object.keys(BIOMES).forEach(b => probs[b] = 0.2);
+
+      const influenced = new Set();
+
+      // 西侧
+      if (x > 0) {
+        const west = world[y][x-1];
+        probs[west] += moisture_spread;
+        influenced.add(west);
+      }
+      // 北侧
+      if (y > 0) {
+        const north = world[y-1][x];
+        probs[north] += temperature_spread;
+        influenced.add(north);
+      }
+      // 稳定区（西北一致）
+      if (x > 0 && y > 0 && world[y][x-1] === world[y-1][x]) {
+        const b = world[y][x-1];
+        probs[b] += climate_stability;
+        influenced.add(b);
+      }
+
+      // 按规范处理“剩余概率空间由未受气候影响的类型平均分配”
+      let sum = Object.values(probs).reduce((a,b)=>a+b,0);
+      if (sum < 1) {
+        const remaining = 1 - sum;
+        const uninfluenced = Object.keys(BIOMES).filter(b => !influenced.has(b));
+        const buckets = uninfluenced.length > 0 ? uninfluenced : Object.keys(BIOMES);
+        const add = remaining / buckets.length;
+        buckets.forEach(b => probs[b] += add);
+        sum = 1;
+      }
+      // 若超出 1，则进行归一化
+      if (sum > 1) {
+        Object.keys(probs).forEach(b => probs[b] /= sum);
+        sum = 1;
+      }
+      return probs;
+    }
+
+    function pickBiome(probs) {
+      let r = Math.random();
+      let acc = 0;
+      for (const [biome, p] of Object.entries(probs)) {
+        acc += p;
+        if (r <= acc) return biome;
+      }
+      return Object.keys(BIOMES)[0];
+    }
+
+    function generateBiome(world, x, y) {
+      const probs = computeProbabilities(world, x, y);
+      return pickBiome(probs);
+    }
+
+    function generateWorld() {
+      const world = Array.from({ length: WORLD_SIZE }, () => Array(WORLD_SIZE).fill(null));
+      // 起始区块 (0,0)
+      world[0][0] = randomChoice(Object.keys(BIOMES));
+      for (let y = 0; y < WORLD_SIZE; y++) {
+        for (let x = 0; x < WORLD_SIZE; x++) {
+          if (x === 0 && y === 0) continue;
+          world[y][x] = generateBiome(world, x, y);
+        }
+      }
+      return world;
+    }
+
+    function renderLegend() {
+      const ul = document.getElementById('legendList');
+      ul.innerHTML = '';
+      for (const [name, color] of Object.entries(BIOMES)) {
+        const li = document.createElement('li');
+        const dot = document.createElement('span');
+        dot.className = 'dot';
+        dot.style.background = color;
+        li.appendChild(dot);
+        li.appendChild(document.createTextNode(`${name}`));
+        ul.appendChild(li);
+      }
+    }
+
+    function visualizeWorld(world) {
+      const grid = document.getElementById('grid');
+      grid.innerHTML = '';
+      grid.style.gridTemplateColumns = `repeat(${WORLD_SIZE}, var(--cell-size))`;
+      grid.style.gridTemplateRows = `repeat(${WORLD_SIZE}, var(--cell-size))`;
+
+      for (let y = 0; y < WORLD_SIZE; y++) {
+        for (let x = 0; x < WORLD_SIZE; x++) {
+          const biome = world[y][x];
+          const cell = document.createElement('div');
+          cell.className = 'cell';
+          cell.style.background = BIOMES[biome];
+          cell.title = `${biome}  @  (${x}, ${y})`;
+          cell.textContent = `${biome}\n(${x},${y})`;
+          grid.appendChild(cell);
+        }
+      }
+    }
+
+    function updateMeta() {
+      const meta = document.getElementById('meta');
+      meta.textContent = `参数：Moisture=${moisture_spread.toFixed(2)} · Temperature=${temperature_spread.toFixed(2)} · Stability=${climate_stability.toFixed(2)}`;
+    }
+
+    function setCellSize(px) {
+      document.documentElement.style.setProperty('--cell-size', `${px}px`);
+      document.getElementById('cellsizeVal').textContent = `${px}px`;
+    }
+
+    function attachControls() {
+      const m = document.getElementById('moisture');
+      const t = document.getElementById('temperature');
+      const s = document.getElementById('stability');
+      const c = document.getElementById('cellsize');
+
+      const mVal = document.getElementById('moistureVal');
+      const tVal = document.getElementById('temperatureVal');
+      const sVal = document.getElementById('stabilityVal');
+
+      const reseed = () => { world = generateWorld(); visualizeWorld(world); updateMeta(); };
+
+      m.addEventListener('input', () => { moisture_spread = parseFloat(m.value); mVal.textContent = moisture_spread.toFixed(2); reseed(); });
+      t.addEventListener('input', () => { temperature_spread = parseFloat(t.value); tVal.textContent = temperature_spread.toFixed(2); reseed(); });
+      s.addEventListener('input', () => { climate_stability = parseFloat(s.value); sVal.textContent = climate_stability.toFixed(2); reseed(); });
+      c.addEventListener('input', () => { setCellSize(parseInt(c.value, 10)); });
+
+      document.getElementById('btn-reseed').addEventListener('click', reseed);
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        moisture_spread = DEFAULTS.moisture_spread;
+        temperature_spread = DEFAULTS.temperature_spread;
+        climate_stability = DEFAULTS.climate_stability;
+        m.value = moisture_spread; mVal.textContent = moisture_spread.toFixed(2);
+        t.value = temperature_spread; tVal.textContent = temperature_spread.toFixed(2);
+        s.value = climate_stability; sVal.textContent = climate_stability.toFixed(2);
+        c.value = DEFAULTS.cell_size; setCellSize(DEFAULTS.cell_size);
+        reseed();
+      });
+    }
+
+    // ---- 启动 ----
+    renderLegend();
+    let world = generateWorld();
+    visualizeWorld(world);
+    updateMeta();
+    setCellSize(DEFAULTS.cell_size);
+    attachControls();
+  </script>
+</body>
+</html>
